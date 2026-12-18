@@ -10,9 +10,20 @@ public class PlayerMovement : MonoBehaviour
     private Rigidbody2D rb;
     private float horizontalInput;
 
+    //animacion
+    [SerializeField] private Transform Visuals;
+    private Animator animator;
+    private SpriteRenderer spriteRenderer;
+    private BoxCollider2D boxCollider;
+    private Vector2 originalColliderOffset;
+    [SerializeField] private float wallSlideOffset = 0.15f;
+
     // piso
     [SerializeField] LayerMask groundLayer;
     public bool isGrounded = false;
+    [SerializeField] private float groundCheckWidth = 0.35f;
+    [SerializeField] private float groundCheckHeight = 0.05f;
+
     // sistema de pared
     [SerializeField] private LayerMask wallLayer;
     [SerializeField] private float wallCheckDistance = 0.6f;
@@ -40,19 +51,25 @@ public class PlayerMovement : MonoBehaviour
     private bool isDashRecovering;
 
     // doble salto
-    private bool hasDoubleJump = false;
+    private bool hasDoubleJump = true;
     private bool canDoubleJump;
     
     void Start()
     {
         rb = GetComponent<Rigidbody2D>();
+        animator = Visuals.GetComponent<Animator>();
+        spriteRenderer = Visuals.GetComponent<SpriteRenderer>();
+        boxCollider = GetComponent<BoxCollider2D>();
+        originalColliderOffset = boxCollider.offset;
     }
 
     void Update()
     {
         horizontalInput = Input.GetAxis("Horizontal");
         Collider2D col = GetComponent<Collider2D>();
-        isGrounded = Physics2D.OverlapCircle(transform.position - transform.up * ((col.bounds.extents.y / transform.localScale.y - col.offset.y) * transform.localScale.y), 0.05f, groundLayer);
+        Vector2 groundCheckPosition = new Vector2(col.bounds.center.x, col.bounds.min.y - groundCheckHeight / 2);
+        isGrounded = Physics2D.OverlapBox(groundCheckPosition, new Vector2(groundCheckWidth, groundCheckHeight), 0f, groundLayer);
+        animator.SetBool("IsRunning", horizontalInput != 0);
 
         if (isGrounded)
         {
@@ -99,10 +116,29 @@ public class PlayerMovement : MonoBehaviour
             facingDirection = -1;
         }
 
-        // detectar pared
-        RaycastHit2D rightHit = Physics2D.Raycast(transform.position, Vector2.right,wallCheckDistance, wallLayer);
+        boxCollider.offset = new Vector2(
+            originalColliderOffset.x * facingDirection,
+            originalColliderOffset.y
+        );
+        spriteRenderer.flipX = facingDirection == -1;
+        animator.SetBool("IsRunning", horizontalInput != 0);
+        animator.SetFloat("VerticalSpeed", rb.velocity.y);
+        animator.SetBool("IsGrounded", isGrounded);
+        animator.SetBool("isDashing", isDashing);
 
-        RaycastHit2D leftHit = Physics2D.Raycast(transform.position, Vector2.left,wallCheckDistance, wallLayer);
+        // detectar pared
+        Vector2 wallCheckOrigin = new Vector2(
+            transform.position.x,
+            boxCollider.bounds.center.y
+        );
+
+        RaycastHit2D rightHit = Physics2D.Raycast(
+            wallCheckOrigin, Vector2.right, wallCheckDistance, wallLayer
+        );
+
+        RaycastHit2D leftHit = Physics2D.Raycast(
+            wallCheckOrigin, Vector2.left, wallCheckDistance, wallLayer
+        );
 
         isTouchingWall = rightHit || leftHit;
 
@@ -110,6 +146,20 @@ public class PlayerMovement : MonoBehaviour
             wallSide = 1;
         else if (leftHit)
             wallSide = -1;
+
+        bool isWallSliding = !isDashing && !isGrounded && isTouchingWall && rb.velocity.y < 0 && horizontalInput * wallSide > 0;
+
+        if (isWallSliding)
+        {
+            Visuals.localPosition = new Vector3(wallSide == 1 ? wallSlideOffset : -wallSlideOffset,0f,0f);
+        }
+        else
+        {
+            Visuals.localPosition = Vector3.zero;
+        }
+        animator.SetBool("IsWallSliding", isWallSliding);
+
+        
 
         // salto y walljump
         if (Input.GetKeyDown(KeyCode.Space))
@@ -129,6 +179,7 @@ public class PlayerMovement : MonoBehaviour
             {
                 rb.velocity = new Vector2(rb.velocity.x, jumpForce);
                 canDoubleJump = false;
+                animator.Play("Jump", 0, 0f);
             }
         }
 
@@ -161,5 +212,25 @@ public class PlayerMovement : MonoBehaviour
                 rb.velocity = new Vector2(horizontalInput * speed, rb.velocity.y);
             }
         }
+    }
+
+    void OnGUI()
+    {
+        GUI.Box(new Rect(10, 10, 280, 340), "PLAYER DEBUG");
+
+        GUI.Label(new Rect(20, 40, 260, 20), "Grounded: " + isGrounded);
+        GUI.Label(new Rect(20, 65, 260, 20), "Touching Wall: " + isTouchingWall);
+        GUI.Label(new Rect(20, 90, 260, 20), "Dashing: " + isDashing);
+
+        GUI.Label(new Rect(20, 125, 260, 20), "Horizontal Input: " + horizontalInput.ToString("F2"));
+        GUI.Label(new Rect(20, 150, 260, 20), "Vertical Velocity: " + rb.velocity.y.ToString("F2"));
+        GUI.Label(new Rect(20, 175, 260, 20), "Horizontal Velocity: " + rb.velocity.x.ToString("F2"));
+
+        GUI.Label(new Rect(20, 210, 260, 20), "Wall Side: " + wallSide);
+        GUI.Label(new Rect(20, 235, 260, 20), "Facing Direction: " + facingDirection);
+
+        GUI.Label(new Rect(20, 270, 260, 20), "Can Double Jump: " + canDoubleJump);
+        GUI.Label(new Rect(20, 295, 260, 20), "Can Dash: " + canDash);
+        GUI.Label(new Rect(20, 320, 260, 20), "Wall Jump Momentum: " + wallJumpMomentum.ToString("F2"));
     }
 }
