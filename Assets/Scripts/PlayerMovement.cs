@@ -41,14 +41,19 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float dashSpeed = 15f;
     [SerializeField] private float dashDuration = 0.2f;
 
-    private bool isDashing;
+    public bool isDashing;
     private bool canDash = true;
     private float dashTimer;
-    private int facingDirection = 1;
+    public int facingDirection = 1;
     [SerializeField] private float dashCooldown = 0.5f;
     private float nextDashTime;
     private int dashDirection;
     private bool isDashRecovering;
+
+    //iframes
+    [SerializeField, Range(0f, 1f)] private float dashInvulnerabilityPercent = 0.5f;
+    public bool isInvulnerable;
+    private float invulnerabilityTimer;
 
     // doble salto
     private bool hasDoubleJump = true;
@@ -69,7 +74,7 @@ public class PlayerMovement : MonoBehaviour
         Collider2D col = GetComponent<Collider2D>();
         Vector2 groundCheckPosition = new Vector2(col.bounds.center.x, col.bounds.min.y - groundCheckHeight / 2);
         isGrounded = Physics2D.OverlapBox(groundCheckPosition, new Vector2(groundCheckWidth, groundCheckHeight), 0f, groundLayer);
-        animator.SetBool("IsRunning", horizontalInput != 0);
+
 
         if (isGrounded)
         {
@@ -121,7 +126,10 @@ public class PlayerMovement : MonoBehaviour
             originalColliderOffset.y
         );
         spriteRenderer.flipX = facingDirection == -1;
-        animator.SetBool("IsRunning", horizontalInput != 0);
+        if (!animator.GetCurrentAnimatorStateInfo(0).IsName("DashAttack"))
+        {
+            animator.SetBool("IsRunning", horizontalInput != 0);
+        }
         animator.SetFloat("VerticalSpeed", rb.velocity.y);
         animator.SetBool("IsGrounded", isGrounded);
         animator.SetBool("isDashing", isDashing);
@@ -196,6 +204,9 @@ public class PlayerMovement : MonoBehaviour
             dashTimer = dashDuration;
             nextDashTime = Time.time + dashCooldown;
 
+            invulnerabilityTimer = dashDuration * dashInvulnerabilityPercent;
+            isInvulnerable = true;
+
             dashDirection = facingDirection;
             rb.velocity = new Vector2(dashDirection * dashSpeed, 0f);
         }
@@ -203,34 +214,22 @@ public class PlayerMovement : MonoBehaviour
         if (isDashing)
         {
             dashTimer -= Time.deltaTime;
+            invulnerabilityTimer -= Time.deltaTime;
 
             rb.velocity = new Vector2(dashDirection * dashSpeed, 0f);
+
+            if (invulnerabilityTimer <= 0)
+            {
+                isInvulnerable = false;
+            }
 
             if (dashTimer <= 0)
             {
                 isDashing = false;
+                isInvulnerable = false;
+
                 rb.velocity = new Vector2(horizontalInput * speed, rb.velocity.y);
             }
         }
-    }
-
-    void OnGUI()
-    {
-        GUI.Box(new Rect(10, 10, 280, 340), "PLAYER DEBUG");
-
-        GUI.Label(new Rect(20, 40, 260, 20), "Grounded: " + isGrounded);
-        GUI.Label(new Rect(20, 65, 260, 20), "Touching Wall: " + isTouchingWall);
-        GUI.Label(new Rect(20, 90, 260, 20), "Dashing: " + isDashing);
-
-        GUI.Label(new Rect(20, 125, 260, 20), "Horizontal Input: " + horizontalInput.ToString("F2"));
-        GUI.Label(new Rect(20, 150, 260, 20), "Vertical Velocity: " + rb.velocity.y.ToString("F2"));
-        GUI.Label(new Rect(20, 175, 260, 20), "Horizontal Velocity: " + rb.velocity.x.ToString("F2"));
-
-        GUI.Label(new Rect(20, 210, 260, 20), "Wall Side: " + wallSide);
-        GUI.Label(new Rect(20, 235, 260, 20), "Facing Direction: " + facingDirection);
-
-        GUI.Label(new Rect(20, 270, 260, 20), "Can Double Jump: " + canDoubleJump);
-        GUI.Label(new Rect(20, 295, 260, 20), "Can Dash: " + canDash);
-        GUI.Label(new Rect(20, 320, 260, 20), "Wall Jump Momentum: " + wallJumpMomentum.ToString("F2"));
     }
 }
